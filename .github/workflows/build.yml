@@ -11,6 +11,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,28 +24,34 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
 
       - name: Extract JARVIS source
         run: |
           mkdir -p source
           unzip -o "JARVIS_agent_source (1).zip" -d source
 
-      - name: Find Android project
+      - name: Find Gradle wrapper
+        id: gradle
         run: |
-          find source -type f \( -name "gradlew" -o -name "settings.gradle" -o -name "settings.gradle.kts" \)
-
-      - name: Build debug APK
-        run: |
-          cd source
-          GRADLEW=$(find . -name gradlew -type f | head -n 1)
+          GRADLEW=$(find source -name gradlew -type f | head -n 1)
           if [ -z "$GRADLEW" ]; then
-            echo "ERROR: gradlew not found in ZIP"
+            echo "Gradle wrapper not found"
             exit 1
           fi
-          chmod +x "$GRADLEW"
-          cd "$(dirname "$GRADLEW")"
+          echo "path=$GRADLEW" >> "$GITHUB_OUTPUT"
+
+      - name: Build JARVIS
+        run: |
+          chmod +x "${{ steps.gradle.outputs.path }}"
+          cd "$(dirname "${{ steps.gradle.outputs.path }}")"
           ./gradlew assembleDebug
 
       - name: Upload APK
