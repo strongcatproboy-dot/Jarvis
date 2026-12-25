@@ -24,7 +24,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Install Android SDK
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses
@@ -33,26 +38,31 @@ jobs:
             "platforms;android-36" \
             "build-tools;36.0.0"
 
-      - name: Extract JARVIS source
+      - name: Extract source
         run: |
           mkdir -p source
           unzip -o "JARVIS_agent_source (1).zip" -d source
 
-      - name: Find Gradle wrapper
-        id: gradle
+      - name: Locate Android project
+        id: project
         run: |
-          GRADLEW=$(find source -name gradlew -type f | head -n 1)
-          if [ -z "$GRADLEW" ]; then
-            echo "Gradle wrapper not found"
+          SETTINGS=$(find source -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \) | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "No Gradle settings file found in ZIP"
+            find source -maxdepth 4 -type f
             exit 1
           fi
-          echo "path=$GRADLEW" >> "$GITHUB_OUTPUT"
 
-      - name: Build JARVIS
+          echo "dir=$(dirname "$SETTINGS")" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
         run: |
-          chmod +x "${{ steps.gradle.outputs.path }}"
-          cd "$(dirname "${{ steps.gradle.outputs.path }}")"
-          ./gradlew assembleDebug
+          cd "${{ steps.project.outputs.dir }}"
+          gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
